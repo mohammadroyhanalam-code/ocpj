@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Workbench local runtime state (drafts, attempts, notes, server state)
+workbench/data/
+
+# OS junk
+.DS_Store
+Thumbs.db

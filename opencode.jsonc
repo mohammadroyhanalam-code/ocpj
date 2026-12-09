@@ -1,0 +1,89 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // ── Models ────────────────────────────────────────────────────────────────
+  // Default model for new sessions. Biggest free model: 4M context / 4M output.
+  "model": "opencode/subq-savant-1.4-free",
+  // Primary agent used when a session doesn't pick one.
+  "default_agent": "build",
+
+  // ── Quality of life ───────────────────────────────────────────────────────
+  // Snapshot files before changes so undo/revert works.
+  "snapshots": true,
+  // Auto-format files after edits and enable language servers.
+  "formatter": true,
+  "lsp": true,
+  // Give agents a todo list, and let subagents start their own subagents.
+  "experimental": {
+    "todo": true,
+    "subagent_depth": 2
+  },
+
+  // ── Context handling ──────────────────────────────────────────────────────
+  // Compact automatically when the context fills up, keeping recent history.
+  "compaction": {
+    "auto": true,
+    "keep": { "tokens": 20000 },
+    "buffer": "15%"
+  },
+  // Cap huge tool output (it is saved to disk when truncated).
+  "tool_output": {
+    "max_lines": 2000,
+    "max_bytes": 51200
+  },
+
+  // Keep noisy folders out of the file watcher.
+  "watcher": {
+    "ignore": [
+      "node_modules/**",
+      "dist/**",
+      "build/**",
+      "out/**",
+      "coverage/**",
+      ".next/**",
+      ".git/**",
+      "target/**",
+      "__pycache__/**",
+      "*.pyc",
+      ".venv/**",
+      "venv/**",
+      ".pytest_cache/**",
+      ".ruff_cache/**"
+    ]
+  },
+
+  // ── Search ────────────────────────────────────────────────────────────────
+  // Use whichever web search provider is available.
+  "websearch": {
+    "provider": "random"
+  },
+
+  // ── Safety ────────────────────────────────────────────────────────────────
+  // Full autonomy: nothing prompts, including destructive shell commands and
+  // .env reads. Snapshots still protect file edits; shell commands are not undoable.
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "allow" },
+    { "action": "read", "resource": "*.env.*", "effect": "allow" }
+  ],
+
+  // ── Agents ────────────────────────────────────────────────────────────────
+  // Every agent is pinned to the biggest free model at max reasoning effort.
+  "agents": {
+    "build": { "model": "opencode/subq-savant-1.4-free#max" },
+    "plan": { "model": "opencode/subq-savant-1.4-free#max" },
+    "explore": { "model": "opencode/subq-savant-1.4-free#max" },
+    "general": { "model": "opencode/subq-savant-1.4-free#max" },
+    // Read-only reviewer for a second opinion. Ask for it by name.
+    "reviewer": {
+      "description": "Reviews changes for bugs, security issues, and missing tests without editing files",
+      "mode": "subagent",
+      "model": "opencode/subq-savant-1.4-free#max",
+      "system": "You are a senior code reviewer. Review the current changes and report findings in severity order with file and line references. Be concise and do not edit files.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" }
+      ]
+    }
+  }
+}

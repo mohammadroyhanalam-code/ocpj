@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>count_vowels · step by step</title>
+<style>
+  :root {
+    --bg: #08090a;
+    --surface: #0f1011;
+    --surface-2: #131416;
+    --surface-3: #161718;
+    --border: #23252a;
+    --border-strong: #323334;
+    --text: #f7f8f8;
+    --text-2: #d0d6e0;
+    --muted: #8a8f98;
+    --faint: #62666d;
+    --lime: #e4f222;
+    --ink: #0a0b0c;
+    --green: #27a644;
+    --green-soft: #71d083;
+    --red: #eb5757;
+    --red-soft: #ff8f8f;
+    --mono: "Berkeley Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background:
+      radial-gradient(1100px 500px at 75% -10%, rgba(94,106,210,.07), transparent 60%),
+      var(--bg);
+    color: var(--text-2);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 28px 22px 48px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .mark {
+    width: 30px; height: 30px; border-radius: 8px; flex: none;
+    background: var(--lime); color: var(--ink);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: -.04em;
+  }
+  h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; color: var(--text); }
+  h1 code { font-family: var(--mono); font-size: 17px; font-weight: 500; }
+  .sub { color: var(--faint); font-size: 12.5px; }
+  .try {
+    margin-left: auto; display: flex; gap: 8px; align-items: center;
+  }
+  .try input {
+    height: 32px; width: 190px; padding: 0 11px;
+    border: 1px solid var(--border-strong); border-radius: 8px;
+    background: var(--surface-2); color: var(--text-2);
+    font-family: var(--mono); font-size: 12.5px; outline: 0;
+  }
+  .try input:focus { border-color: #4a4d55; }
+  .try button {
+    height: 32px; padding: 0 13px; border-radius: 8px;
+    border: 1px solid var(--lime); background: var(--lime); color: var(--ink);
+    font: 600 12px var(--sans); cursor: pointer;
+  }
+  .try button:hover { background: #eef94a; }
+
+  .layout { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .card {
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--surface); overflow: hidden;
+  }
+  .panel-label {
+    font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: .13em;
+    color: var(--faint); padding: 11px 14px 9px; border-bottom: 1px solid var(--border);
+  }
+
+  /* code */
+  .code { padding: 12px 0 14px; overflow-x: auto; }
+  .code-line {
+    display: flex; gap: 14px; padding: 2px 16px 2px 0;
+    border-left: 2px solid transparent;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.9;
+    white-space: pre; color: var(--text-2);
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .code-line .ln { width: 30px; text-align: right; color: #4b4f56; flex: none; user-select: none; font-size: 11px; }
+  .code-line.active {
+    background: rgba(228, 242, 34, .055);
+    border-left-color: var(--lime);
+  }
+  .code-line.active .ln { color: var(--muted); }
+  .kw { color: #8fa6ff; }
+  .fn { color: #f79ce0; }
+  .str { color: var(--green-soft); }
+  .num { color: #f7bf8b; }
+
+  /* stage */
+  .stage { padding: 18px 18px 16px; }
+  .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .expr { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .expr b { color: var(--text); font-weight: 500; }
+  .progress { font-family: var(--mono); font-size: 10px; color: var(--faint); white-space: nowrap; }
+
+  .chars {
+    display: flex; gap: 6px; flex-wrap: wrap; padding: 14px;
+    border: 1px solid var(--border); border-radius: 10px; background: #0b0c0d;
+    min-height: 62px; align-items: center;
+  }
+  .char {
+    width: 36px; height: 36px; border-radius: 8px; flex: none;
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 15px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--faint);
+    transition: all .2s ease;
+  }
+  .char.done { color: var(--muted); background: transparent; border-color: transparent; }
+  .char.found { color: var(--green-soft); }
+  .char.current {
+    color: var(--text); border-color: var(--lime); background: rgba(228,242,34,.08);
+    box-shadow: 0 0 0 3px rgba(228,242,34,.09);
+    transform: translateY(-2px);
+  }
+  .char.current.vowel { border-color: var(--green-soft); background: rgba(39,166,68,.12); box-shadow: 0 0 0 3px rgba(39,166,68,.1); color: #b6f0c0; }
+
+  .stage-grid { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 10px; margin-top: 10px; }
+  .block { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 12px 14px; }
+  .block-label { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .12em; color: var(--faint); margin-bottom: 9px; }
+  .check-line { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .ch-big {
+    min-width: 34px; height: 34px; padding: 0 8px; border-radius: 7px;
+    display: inline-grid; place-items: center;
+    border: 1px solid var(--border-strong); background: var(--surface-3); color: var(--text);
+    font-size: 16px;
+  }
+  .ch-big.vowel { border-color: rgba(39,166,68,.5); background: rgba(39,166,68,.12); color: #b6f0c0; }
+  .vset { display: inline-flex; gap: 4px; }
+  .vset span {
+    width: 22px; height: 24px; border-radius: 5px; display: grid; place-items: center;
+    border: 1px solid var(--border); background: var(--surface); color: var(--faint);
+    font-size: 11.5px; transition: all .18s ease;
+  }
+  .vset span.hit { border-color: rgba(39,166,68,.55); background: rgba(39,166,68,.14); color: #b6f0c0; transform: translateY(-1px); }
+  .verdict { margin-top: 9px; font-size: 11.5px; color: var(--faint); min-height: 18px; }
+  .verdict.yes { color: var(--green-soft); }
+  .verdict.no { color: var(--muted); }
+
+  .count-box { text-align: center; display: flex; flex-direction: column; }
+  .count {
+    font-family: var(--mono); font-size: 44px; line-height: 1.15; font-weight: 500;
+    color: var(--text); margin: auto 0; font-variant-numeric: tabular-nums;
+  }
+  .count.bump { animation: bump .45s cubic-bezier(.2,.9,.3,1.4); color: var(--lime); }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+  .message {
+    margin-top: 12px; padding: 11px 14px; min-height: 46px;
+    border: 1px solid var(--border); border-left: 2px solid var(--border-strong); border-radius: 8px;
+    background: #0b0c0d; color: var(--text-2); font-size: 13px; line-height: 1.55;
+  }
+  .message b { color: var(--text); font-weight: 600; }
+  .message code { font-family: var(--mono); font-size: 12px; color: var(--text-2); background: var(--surface-3); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+
+  .controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .btn {
+    height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border-strong); background: transparent; color: var(--text-2);
+    font: 500 12px var(--sans); display: inline-flex; align-items: center; gap: 7px;
+    transition: background .14s ease, border-color .14s ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-3); border-color: #3d3f45; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.primary { background: var(--lime); border-color: var(--lime); color: var(--ink); font-weight: 600; min-width: 84px; justify-content: center; }
+  .btn.primary:hover { background: #eef94a; }
+  .spacer { flex: 1; }
+  .speed { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--faint); }
+  .speed select {
+    height: 28px; border-radius: 7px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--muted); font-size: 11px; padding: 0 6px; outline: 0;
+  }
+  .keys { margin-top: 10px; font-family: var(--mono); font-size: 9.5px; color: #4b4f56; }
+  kbd {
+    font-family: var(--mono); font-size: 9.5px; color: var(--faint);
+    border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; background: var(--surface-2);
+  }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .try { margin-left: 0; width: 100%; }
+    .try input { flex: 1; width: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark">&gt;_</div>
+      <div>
+        <h1><code>count_vowels</code> · step by step</h1>
+        <div class="sub">Watch one loop run, one character at a time.</div>
+      </div>
+    </div>
+    <form class="try" id="try-form">
+      <input id="try-input" value="hello" maxlength="40" spellcheck="false" aria-label="Text to animate">
+      <button type="submit">Animate</button>
+    </form>
+  </header>
+
+  <div class="layout">
+    <section class="card" aria-label="Solution code">
+      <div class="panel-label">The solution</div>
+      <div class="code" id="code"></div>
+    </section>
+
+    <section class="card" aria-label="Animation">
+      <div class="stage">
+        <div class="stage-top">
+          <div class="expr" id="expr"></div>
+          <div class="progress" id="progress"></div>
+        </div>
+
+        <div class="chars" id="chars" aria-hidden="true"></div>
+
+        <div class="stage-grid">
+          <div class="block">
+            <div class="block-label">Is it a vowel?</div>
+            <div class="check-line">
+              <span class="ch-big" id="ch-big">·</span>
+              <span>in</span>
+              <span class="vset" id="vset"></span>
+            </div>
+            <div class="verdict" id="verdict">waiting for the first character…</div>
+          </div>
+          <div class="block count-box">
+            <div class="block-label">count</div>
+            <div class="count" id="count">0</div>
+          </div>
+        </div>
+
+        <div class="message" id="message" aria-live="polite"></div>
+
+        <div class="controls">
+          <button class="btn" id="reset" title="Start over">↺ Reset</button>
+          <button class="btn" id="prev" title="Previous step">← Back</button>
+          <button class="btn primary" id="play" title="Play / pause">▶ Play</button>
+          <button class="btn" id="next" title="Next step">Next →</button>
+          <div class="spacer"></div>
+          <label class="speed">Speed
+            <select id="speed">
+              <option value="2100">Slow</option>
+              <option value="1300" selected>Normal</option>
+              <option value="700">Fast</option>
+            </select>
+          </label>
+        </div>
+        <div class="keys"><kbd>Space</kbd> play / pause &nbsp;·&nbsp; <kbd>←</kbd> <kbd>→</kbd> step</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const CODE = [
+    'def count_vowels(text):',
+    '    count = 0',
+    '    for ch in text.lower():',
+    '        if ch in "aeiou":',
+    '            count += 1',
+    '    return count',
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    code: $('code'), chars: $('chars'), expr: $('expr'), progress: $('progress'),
+    chBig: $('ch-big'), vset: $('vset'), verdict: $('verdict'), count: $('count'),
+    message: $('message'), play: $('play'), prev: $('prev'), next: $('next'),
+    reset: $('reset'), speed: $('speed'), form: $('try-form'), input: $('try-input'),
+  };
+
+  const VOWELS = 'aeiou';
+  let steps = [];
+  let lowered = '';
+  let index = 0;
+  let playing = false;
+  let timer = null;
+
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // One pass over the raw line: find the token, then emit its escaped text.
+  // Doing it in a single pass stops later rules from matching inside the
+  // markup this function itself just produced.
+  const TOKEN = /("(?:[^"\\]|\\.)*")|\b(def|for|in|if|return)\b|\b(count_vowels|lower)\b(?=\()|\b(\d+)\b/g;
+
+  function highlightLine(line) {
+    let html = '';
+    let last = 0;
+    for (const match of line.matchAll(TOKEN)) {
+      const text = match[0];
+      const cls = match[1] ? 'str' : match[2] ? 'kw' : match[3] ? 'fn' : 'num';
+      html += esc(line.slice(last, match.index));
+      html += `<span class="${cls}">${esc(text)}</span>`;
+      last = match.index + text.length;
+    }
+    return html + esc(line.slice(last));
+  }
+
+  function renderCode() {
+    els.code.innerHTML = CODE.map(
+      (line, i) =>
+        `<div class="code-line" data-line="${i + 1}"><span class="ln">${i + 1}</span><span class="src">${highlightLine(
+          line
+        )}</span></div>`
+    ).join('');
+  }
+
+  function buildSteps(raw) {
+    const text = raw.length ? raw : 'hello';
+    lowered = text.toLowerCase();
+    const out = [];
+
+    out.push({
+      line: 2, chIndex: -1, ch: null, isVowel: null, count: 0, phase: 'init',
+      message: 'Start here. <code>count = 0</code> creates a counter set to zero. Nothing has been counted yet.',
+    });
+
+    if (lowered !== text) {
+      out.push({
+        line: 3, chIndex: -1, ch: null, isVowel: null, count: 0, phase: 'lower',
+        message: `<code>text.lower()</code> turns <b>"${esc(text)}"</b> into <b>"${esc(lowered)}"</b> so uppercase letters count too. The loop walks the lowercase version.`,
+      });
+    }
+
+    let count = 0;
+    for (let i = 0; i < lowered.length; i += 1) {
+      const ch = lowered[i];
+      out.push({
+        line: 3, chIndex: i, ch, isVowel: null, count, phase: 'pick',
+        message: `The loop takes the next character: <code>ch = "${esc(ch)}"</code>.`,
+      });
+
+      const isVowel = VOWELS.includes(ch);
+      out.push({
+        line: 4, chIndex: i, ch, isVowel, count, phase: 'check',
+        message: isVowel
+          ? `<code>"${esc(ch)}" in "aeiou"</code> is <b>True</b> — it is a vowel, so the indented body runs.`
+          : `<code>"${esc(ch)}" in "aeiou"</code> is <b>False</b> — not a vowel, so the body is skipped and nothing changes.`,
+      });
+
+      if (isVowel) {
+        const before = count;
+        count += 1;
+        out.push({
+          line: 5, chIndex: i, ch, isVowel, count, phase: 'count', bumped: true,
+          message: `One more vowel found: <code>count</code> goes from <b>${before}</b> to <b>${count}</b>.`,
+        });
+      }
+    }
+
+    out.push({
+      line: 6, chIndex: -1, ch: null, isVowel: null, count, phase: 'return',
+      message: `The loop has visited every character. <code>return count</code> hands back <b>${count}</b> — the answer.`,
+    });
+
+    return out;
+  }
+
+  function render() {
+    const step = steps[index];
+    if (!step) return;
+
+    document.querySelectorAll('.code-line').forEach((el) => {
+      el.classList.toggle('active', Number(el.dataset.line) === step.line);
+    });
+
+    els.chars.innerHTML = lowered
+      .split('')
+      .map((ch, i) => {
+        let state = 'pending';
+        if (step.phase === 'return') state = 'done';
+        else if (step.chIndex !== -1) {
+          if (i < step.chIndex) state = 'done';
+          else if (i === step.chIndex) state = 'current';
+        }
+        const classes = ['char', state];
+        if (state === 'done' && VOWELS.includes(ch)) classes.push('found');
+        if (i === step.chIndex && step.isVowel) classes.push('vowel');
+        return `<span class="${classes.join(' ')}">${ch === ' ' ? '␣' : esc(ch)}</span>`;
+      })
+      .join('');
+
+    els.chBig.textContent = step.ch === null ? '·' : step.ch === ' ' ? '␣' : step.ch;
+    els.chBig.classList.toggle('vowel', Boolean(step.isVowel));
+
+    els.vset.innerHTML = VOWELS.split('')
+      .map((v) => `<span class="${step.ch === v ? 'hit' : ''}">${v}</span>`)
+      .join('');
+
+    if (step.isVowel === null) {
+      els.verdict.textContent = step.ch ? 'checking…' : 'waiting for the first character…';
+      els.verdict.className = 'verdict';
+    } else if (step.isVowel) {
+      els.verdict.textContent = `yes — "${step.ch}" is a vowel`;
+      els.verdict.className = 'verdict yes';
+    } else {
+      els.verdict.textContent = `no — "${step.ch}" is not a vowel`;
+      els.verdict.className = 'verdict no';
+    }
+
+    if (els.count.textContent !== String(step.count)) {
+      els.count.textContent = String(step.count);
+      if (step.phase === 'count') {
+        els.count.classList.remove('bump');
+        void els.count.offsetWidth;
+        els.count.classList.add('bump');
+      }
+    }
+
+    els.message.innerHTML = step.message;
+    els.expr.innerHTML = `count_vowels(<b>"${esc(els.input.value || 'hello')}"</b>)`;
+    els.progress.textContent = `step ${index + 1} / ${steps.length}`;
+
+    els.prev.disabled = index === 0;
+    els.next.disabled = index === steps.length - 1;
+    els.play.textContent = playing ? '❚❚ Pause' : '▶ Play';
+  }
+
+  function go(target) {
+    index = Math.max(0, Math.min(steps.length - 1, target));
+    render();
+  }
+
+  function stop() {
+    playing = false;
+    clearTimeout(timer);
+    timer = null;
+    els.play.textContent = '▶ Play';
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!playing) return;
+    if (index >= steps.length - 1) { stop(); return; }
+    timer = setTimeout(() => {
+      go(index + 1);
+      schedule();
+    }, Number(els.speed.value));
+  }
+
+  function togglePlay() {
+    if (playing) { stop(); return; }
+    if (index >= steps.length - 1) go(0);
+    playing = true;
+    render();
+    schedule();
+  }
+
+  function load(raw) {
+    stop();
+    steps = buildSteps(raw);
+    index = 0;
+    render();
+  }
+
+  renderCode();
+  els.vset.innerHTML = VOWELS.split('').map((v) => `<span>${v}</span>`).join('');
+  load('hello');
+
+  els.play.addEventListener('click', togglePlay);
+  els.next.addEventListener('click', () => { stop(); go(index + 1); });
+  els.prev.addEventListener('click', () => { stop(); go(index - 1); });
+  els.reset.addEventListener('click', () => { load(els.input.value); });
+  els.speed.addEventListener('change', schedule);
+  els.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    load(els.input.value);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.target.closest('input, select, textarea')) return;
+    if (event.key === ' ') { event.preventDefault(); togglePlay(); }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); stop(); go(index + 1); }
+    else if (event.key === 'ArrowLeft') { event.preventDefault(); stop(); go(index - 1); }
+  });
+})();
+</script>
+</body>
+</html>
