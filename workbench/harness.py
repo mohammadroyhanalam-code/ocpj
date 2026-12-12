@@ -104,6 +104,25 @@ def describe_exc(exc: BaseException) -> str:
     return text[:ERROR_LIMIT]
 
 
+def solution_frame(exc: BaseException, solution: Path) -> tuple[int | None, str | None]:
+    """Deepest line of the user's solution that appears in the traceback."""
+    line = None
+    snippet = None
+    try:
+        target = solution.resolve()
+        for frame in traceback.extract_tb(exc.__traceback__):
+            try:
+                same = Path(frame.filename).resolve() == target
+            except OSError:
+                same = frame.filename == str(solution)
+            if same:
+                line = frame.lineno
+                snippet = (frame.line or "").strip()
+    except BaseException:
+        pass
+    return line, snippet
+
+
 def import_solution(path: Path):
     spec = importlib.util.spec_from_file_location("solution", str(path))
     if spec is None or spec.loader is None:
@@ -124,15 +143,18 @@ def run_tests(payload: dict, capture: Capped) -> dict:
             module = import_solution(solution)
     except BaseException as exc:
         detail = traceback.format_exc(limit=12)[-ERROR_LIMIT:]
+        line, snippet = solution_frame(exc, solution)
         for case in tests:
-            result["tests"].append(
-                {
-                    "name": case.get("name") or "case",
-                    "hidden": bool(case.get("hidden")),
-                    "status": "error",
-                    "error": detail,
-                }
-            )
+            entry = {
+                "name": case.get("name") or "case",
+                "hidden": bool(case.get("hidden")),
+                "status": "error",
+                "error": detail,
+            }
+            if line:
+                entry["line"] = line
+                entry["snippet"] = snippet
+            result["tests"].append(entry)
         result["status"] = "error"
         result["error"] = detail
         result["stdout"] = capture.getvalue()
@@ -165,6 +187,10 @@ def run_tests(payload: dict, capture: Capped) -> dict:
         except BaseException as exc:
             entry["status"] = "error"
             entry["error"] = describe_exc(exc)
+            line, snippet = solution_frame(exc, solution)
+            if line:
+                entry["line"] = line
+                entry["snippet"] = snippet
             any_error = True
             all_passed = False
         result["tests"].append(entry)

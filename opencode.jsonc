@@ -12,7 +12,17 @@
   "snapshots": true,
   // Auto-format files after edits and enable language servers.
   "formatter": true,
-  "lsp": true,
+  // Built-in language servers stay on; Pyright adds Python support.
+  "lsp": {
+    "pyright": {
+      "command": [
+        "node",
+        "C:\\Users\\moham\\AppData\\Roaming\\npm\\node_modules\\pyright\\langserver.index.js",
+        "--stdio"
+      ],
+      "extensions": [".py", ".pyi"]
+    }
+  },
   // Give agents a todo list, and let subagents start their own subagents.
   "experimental": {
     "todo": true,
@@ -56,6 +66,20 @@
   // Use whichever web search provider is available.
   "websearch": {
     "provider": "random"
+  },
+
+  // ── MCP servers ───────────────────────────────────────────────────────────
+  // Chrome DevTools MCP: lets agents drive Chrome, inspect console/network
+  // and record performance traces. Needs Node.js installed.
+  "mcp": {
+    "servers": {
+      "chrome-devtools": {
+        "type": "local",
+        "command": ["npx.cmd", "-y", "chrome-devtools-mcp@latest"],
+        // First run downloads the package, so allow a slow start.
+        "timeout": { "startup": 120000 }
+      }
+    }
   },
 
   // ── Safety ────────────────────────────────────────────────────────────────

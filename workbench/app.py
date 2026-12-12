@@ -98,6 +98,150 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(ID_RE.match(value))
 
 
+# ── Rank, streak and plain-English diagnostics ───────────────────────────────
+
+RANKS = [
+    (15, "OVERSEER"),
+    (10, "COMMANDER"),
+    (6, "TACTICIAN"),
+    (3, "SPECIALIST"),
+    (1, "OPERATIVE"),
+    (0, "RECRUIT"),
+]
+
+
+def rank_for(solved: int) -> str:
+    for threshold, name in RANKS:
+        if solved >= threshold:
+            return name
+    return "RECRUIT"
+
+
+def find_solution_line(error_text: str, code: str) -> tuple[int | None, str | None]:
+    """Best-effort line number from a traceback that points into solution.py."""
+    line_no = None
+    for text in (error_text or "").splitlines():
+        match = re.search(r'File "[^"]*solution\.py", line (\d+)', text)
+        if match:
+            line_no = int(match.group(1))
+    snippet = None
+    if line_no:
+        code_lines = (code or "").splitlines()
+        if 1 <= line_no <= len(code_lines):
+            snippet = code_lines[line_no - 1].strip()
+    return line_no, snippet
+
+
+def diagnose_error(exc_text: str, line: int | None, snippet: str | None) -> dict:
+    """Translate an exception into a short plain-English diagnostic."""
+    text = (exc_text or "").strip()
+    lines = [item for item in text.splitlines() if item.strip()] if text else []
+    first = lines[-1].strip() if lines else "Error"
+    exc_type = first.split(":", 1)[0].strip()
+    message = first.split(":", 1)[1].strip() if ":" in first else ""
+
+    status = "FAILED"
+    if exc_type in ("SyntaxError", "IndentationError", "TabError"):
+        status = "SYNTAX ERROR"
+
+    diagnostic = f"Your code raised `{first}` while the tests were running."
+    next_step = "Read the line above: it is the first place the code diverged from your plan."
+
+    if exc_type == "NameError":
+        match = re.search(r"name '([^']+)' is not defined", message)
+        name = match.group(1) if match else "a name"
+        diagnostic = (
+            f"`{name}` is used before it exists. Python has not seen a variable, "
+            f"function or method called `{name}` at that point."
+        )
+        next_step = f"Check the spelling of `{name}`, or define it earlier."
+    elif exc_type in ("IndentationError", "TabError"):
+        diagnostic = (
+            "The indentation does not match the blocks Python expects. The body of a "
+            "loop, `if` or function must be indented one level deeper than its header."
+        )
+        next_step = "Look at the line just above the flagged one: does the block under the last `:` line up?"
+    elif exc_type == "SyntaxError":
+        diagnostic = "Python could not even parse the file, so nothing ran."
+        if "expected ':'" in message:
+            next_step = "A `:` is missing at the end of the line above - every `if`, `for`, `while`, `def` and `else` needs one."
+        elif "never closed" in message:
+            next_step = "A bracket `(`, `[` or `{` is opened and never closed - count them on that line."
+        elif "unterminated string" in message:
+            next_step = "A quote is missing its pair - check the string on that line."
+        elif "outside function" in message:
+            next_step = "`return` only works inside a `def` - fix the indentation so it sits inside the function."
+        else:
+            next_step = "Often the real mistake is on the line above (a missing `:`, `)`, quote or comma)."
+    elif exc_type == "TypeError":
+        if "not iterable" in message:
+            diagnostic = (
+                "You handed a single value (like a number) to something that expects a "
+                "collection - e.g. `result += n` on a list, or `for x in 5`."
+            )
+            next_step = "Check what the thing after `in` (or `+=`) actually holds: a list, or one item?"
+        elif "unsupported operand" in message:
+            diagnostic = "You mixed two types in one operation - e.g. adding a number to a string."
+            next_step = "Convert first (`str(n)` / `int(text)`) and check the types on both sides."
+        elif "required positional argument" in message:
+            diagnostic = "A function was called without all the arguments it needs."
+            next_step = "Compare the `def` line with the call: how many parameters, how many did you pass?"
+        elif "NoneType" in message and "subscriptable" in message:
+            diagnostic = "Something is None here - usually a function forgot to `return`, so you got None back."
+            next_step = "Check that every path through the function returns the value you expect."
+        elif "not callable" in message:
+            diagnostic = "You tried to call something that is not a function - e.g. `nums()` instead of `nums[0]`."
+            next_step = "Check for `()` where you meant `[]`, or a variable shadowing a function name."
+        else:
+            diagnostic = f"A value had the wrong type for the operation: {message}."
+            next_step = "Print the value and its type just before the failing line."
+    elif exc_type == "AttributeError":
+        diagnostic = f"The object does not have that attribute or method: {message}."
+        next_step = "Check the spelling (e.g. `append`, `add`, `get`) and that the object is the type you think it is."
+    elif exc_type == "IndexError":
+        diagnostic = "You asked for a position that does not exist in the sequence."
+        next_step = "Valid indexes are 0..len-1. Check the index when the list is empty or short."
+    elif exc_type == "KeyError":
+        diagnostic = "That key is not in the dictionary yet, and reading it raised an error."
+        next_step = "Guard with `if key in d:` or use `d.get(key, default)`."
+    elif exc_type == "ZeroDivisionError":
+        diagnostic = "Something was divided by zero."
+        next_step = "Check the denominator - it can be 0 for empty input or a filtered list."
+    elif exc_type == "UnboundLocalError":
+        diagnostic = (
+            "A variable is read before it has a value on this path - often it is only "
+            "assigned inside a loop or an `if` that never ran."
+        )
+        next_step = "Give it an initial value before the loop/if, or check the branch that was supposed to set it."
+    elif exc_type == "ValueError":
+        diagnostic = f"A function got a value it could not use: {message}."
+        next_step = "Check the value you passed and whether it has the type/format the function expects."
+
+    return {
+        "status": status,
+        "exception": first,
+        "line": line,
+        "snippet": snippet,
+        "diagnostic": diagnostic,
+        "next_step": next_step,
+    }
+
+
+def diagnose_mismatch(case: dict) -> dict:
+    expected = case.get("expected") or case.get("expect") or "?"
+    return {
+        "status": "LOGIC MISMATCH",
+        "exception": "",
+        "line": None,
+        "snippet": None,
+        "diagnostic": (
+            f"For `{case.get('expr', '')}` your code returned {case.get('got', '?')} "
+            f"but the expected result is {expected}."
+        ),
+        "next_step": "Trace that input by hand: what does each variable hold after each loop pass?",
+    }
+
+
 def remove_tree(path: Path) -> None:
     """Delete a directory, retrying around transient Windows file locks."""
 
@@ -124,7 +268,7 @@ _STATE_LOCK = threading.Lock()
 
 
 def default_state() -> dict:
-    return {"active": None, "timer": {}, "solved": {}, "updated": now_iso()}
+    return {"active": None, "timer": {}, "solved": {}, "streak": 0, "updated": now_iso()}
 
 
 def load_state() -> dict:
@@ -137,6 +281,10 @@ def load_state() -> dict:
         state["timer"] = {}
     if not isinstance(state.get("solved"), dict):
         state["solved"] = {}
+    try:
+        state["streak"] = int(state.get("streak") or 0)
+    except (TypeError, ValueError):
+        state["streak"] = 0
     return state
 
 
@@ -190,15 +338,34 @@ def normalize_exercise(raw: dict) -> dict:
         limit = int(raw.get("time_limit_seconds") or DEFAULT_LIMIT)
     except (TypeError, ValueError):
         limit = DEFAULT_LIMIT
+    try:
+        mode = int(raw.get("mode") or 1)
+    except (TypeError, ValueError):
+        mode = 1
+    mode = max(1, min(3, mode))
+
+    video = raw.get("video")
+    if isinstance(video, dict) and video.get("url"):
+        video = {
+            "title": str(video.get("title") or "Intel briefing").strip(),
+            "url": str(video["url"]).strip(),
+            "fallback": str(video.get("fallback") or video["url"]).strip(),
+        }
+    else:
+        video = None
 
     return {
         "id": str(raw.get("id") or "").strip(),
         "title": str(raw.get("title") or raw.get("id") or "Untitled exercise").strip(),
         "focus": str(raw.get("focus") or "").strip(),
+        "mode": mode,
         "target_minutes": max(1, min(180, target)),
         "time_limit_seconds": max(1, min(MAX_LIMIT, limit)),
         "prompt": str(raw.get("prompt") or "").strip(),
         "starter": str(raw.get("starter") or ""),
+        "hint": str(raw.get("hint") or "").strip(),
+        "video": video,
+        "drill": str(raw.get("drill") or "").strip(),
         "tests": clean_tests(raw.get("tests")),
         "hidden": hidden,
         "solution": str(raw.get("solution") or ""),
@@ -216,6 +383,8 @@ def validate_exercise(ex: dict) -> list[str]:
         errors.append("title is required.")
     if not (1 <= int(ex["target_minutes"]) <= 180):
         errors.append("target_minutes must be between 1 and 180.")
+    if not (1 <= int(ex["mode"]) <= 3):
+        errors.append("mode must be 1, 2 or 3.")
     if len(ex["tests"]) < 1:
         errors.append("at least one visible test is required.")
     if ex["hidden"] is None:
@@ -226,6 +395,9 @@ def validate_exercise(ex: dict) -> list[str]:
         ("solution", ex["solution"], "exec"),
     ]:
         if not source:
+            continue
+        if label == "starter" and "___" in source:
+            # Fill-in-the-blank starters are intentionally not valid Python yet.
             continue
         try:
             compile(source, f"<{label}>", mode)
@@ -360,7 +532,7 @@ def public_test(t: dict) -> dict:
         "hidden": False,
         "status": t.get("status", "pending"),
     }
-    for key in ("expr", "expect", "got", "expected", "error"):
+    for key in ("expr", "expect", "got", "expected", "error", "line", "snippet", "diagnostic"):
         if t.get(key) is not None:
             out[key] = t[key]
     return out
@@ -544,6 +716,7 @@ class Handler(BaseHTTPRequestHandler):
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+            "frame-src https://www.youtube-nocookie.com https://www.youtube.com; "
             "form-action 'none'; base-uri 'none'",
         )
         self.end_headers()
@@ -665,6 +838,7 @@ class Handler(BaseHTTPRequestHandler):
                     "id": ex["id"],
                     "title": ex["title"],
                     "focus": ex["focus"],
+                    "mode": ex["mode"],
                     "target_minutes": ex["target_minutes"],
                     "visible_tests": len(ex["tests"]),
                     "has_hidden": bool(ex["hidden"]),
@@ -680,6 +854,10 @@ class Handler(BaseHTTPRequestHandler):
                 "scratch": read_text(SCRATCH, ""),
                 "python": sys.version.split()[0],
                 "now": now_iso(),
+                "rank": rank_for(len(state.get("solved", {}))),
+                "streak": int(state.get("streak", 0) or 0),
+                "solved_count": len(state.get("solved", {})),
+                "total_count": len(exercises),
             }
         )
 
@@ -694,10 +872,14 @@ class Handler(BaseHTTPRequestHandler):
                 "id": ex["id"],
                 "title": ex["title"],
                 "focus": ex["focus"],
+                "mode": ex["mode"],
                 "target_minutes": ex["target_minutes"],
                 "time_limit_seconds": ex["time_limit_seconds"],
                 "prompt": ex["prompt"],
                 "starter": ex["starter"],
+                "hint": ex["hint"],
+                "video": ex["video"],
+                "drill": ex["drill"],
                 "tests": ex["tests"],
                 "has_hidden": bool(ex["hidden"]),
                 "code": read_draft(ex),
@@ -885,6 +1067,17 @@ class Handler(BaseHTTPRequestHandler):
             tests = result.get("tests") or []
             for t in tests:
                 t["hidden"] = bool(t.get("hidden"))
+                if t.get("status") == "error":
+                    line, snippet = find_solution_line(t.get("error") or "", code)
+                    if t.get("line"):
+                        line = t["line"]
+                    if t.get("snippet"):
+                        snippet = t["snippet"]
+                    t["line"] = line
+                    t["snippet"] = snippet
+                    t["diagnostic"] = diagnose_error(t.get("error") or "", line, snippet)
+                elif t.get("status") == "failed":
+                    t["diagnostic"] = diagnose_mismatch(t)
             if result.get("status") == "passed" and any(t.get("status") != "passed" for t in tests):
                 result["status"] = "failed"
             if any(t.get("status") == "error" for t in tests):
@@ -920,9 +1113,18 @@ class Handler(BaseHTTPRequestHandler):
             with _STATE_LOCK:
                 state = load_state()
                 state.setdefault("timer", {})[ex["id"]] = elapsed
+                already_solved = ex["id"] in state.get("solved", {})
+                streak = int(state.get("streak", 0) or 0)
                 if attempt["status"] == "passed":
+                    if not already_solved:
+                        streak += 1
                     state.setdefault("solved", {}).setdefault(ex["id"], created)
+                elif attempt["status"] in ("failed", "error"):
+                    streak = 0
+                state["streak"] = streak
                 save_state(state)
+
+            solved_count = len(state.get("solved", {}))
 
             self.send_json(
                 {
@@ -934,6 +1136,9 @@ class Handler(BaseHTTPRequestHandler):
                     "limit_seconds": attempt["limit_seconds"],
                     "solved": attempt["status"] == "passed"
                     or ex["id"] in state.get("solved", {}),
+                    "rank": rank_for(solved_count),
+                    "streak": int(state.get("streak", 0) or 0),
+                    "solved_count": solved_count,
                     "saved": now_iso(),
                 }
             )

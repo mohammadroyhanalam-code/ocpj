@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COMP-1827 · topics, out loud</title>
+<style>
+  :root {
+    --bg: #08090a;
+    --surface: #0f1011;
+    --surface-2: #131416;
+    --border: #23252a;
+    --border-strong: #323334;
+    --text: #f7f8f8;
+    --text-2: #d0d6e0;
+    --muted: #8a8f98;
+    --faint: #62666d;
+    --lime: #e4f222;
+    --ink: #0a0b0c;
+    --mono: "Berkeley Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background:
+      radial-gradient(1100px 500px at 75% -10%, rgba(94,106,210,.07), transparent 60%),
+      var(--bg);
+    color: var(--text-2);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 22px 48px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .mark {
+    width: 30px; height: 30px; border-radius: 8px; flex: none;
+    background: var(--lime); color: var(--ink);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: -.04em;
+  }
+  h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; color: var(--text); }
+  .sub { color: var(--faint); font-size: 12.5px; }
+
+  .card {
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--surface); overflow: hidden;
+  }
+
+  .controls {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 12px 14px; margin-bottom: 14px;
+  }
+  .controls button {
+    height: 32px; padding: 0 13px; border-radius: 8px;
+    border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2);
+    font: 600 12px var(--sans); cursor: pointer;
+  }
+  .controls button:hover { border-color: #4a4d55; }
+  .controls button.primary {
+    border-color: var(--lime); background: var(--lime); color: var(--ink);
+  }
+  .controls button.primary:hover { background: #eef94a; }
+  .controls select {
+    height: 32px; max-width: 220px; padding: 0 8px; border-radius: 8px;
+    border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2);
+    font: 12px var(--sans); outline: 0;
+  }
+  .controls label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .controls input[type=range] { accent-color: var(--lime); width: 100px; }
+  .status {
+    margin-left: auto; font-family: var(--mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: .12em; color: var(--faint);
+  }
+
+  main { display: grid; gap: 10px; }
+  .topic { padding: 16px 18px 15px; transition: border-color .2s, background .2s; }
+  .topic.speaking { border-color: var(--lime); background: var(--surface-2); }
+  .topic-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .num {
+    font-family: var(--mono); font-size: 10px; color: var(--ink);
+    background: var(--lime); border-radius: 5px; padding: 2px 6px; font-weight: 700;
+  }
+  h2 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
+  .speak {
+    margin-left: auto; height: 26px; width: 32px; border-radius: 7px;
+    border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2);
+    font-size: 13px; cursor: pointer; line-height: 1;
+  }
+  .speak:hover { border-color: var(--lime); color: var(--lime); }
+  .plain { margin: 0 0 8px; color: var(--text-2); }
+  .example {
+    margin: 0; padding: 8px 11px; border-left: 2px solid var(--lime);
+    background: rgba(228,242,34,.04); border-radius: 0 7px 7px 0; color: var(--muted);
+  }
+  .example b {
+    display: block; font-family: var(--mono); font-size: 9.5px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .13em; color: var(--faint); margin-bottom: 2px;
+  }
+  footer { margin-top: 18px; color: var(--faint); font-size: 11.5px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark">1827</div>
+      <h1>COMP-1827 crash course <span class="sub">· narrated by your browser</span></h1>
+    </div>
+  </header>
+
+  <div class="controls card">
+    <button id="playAll" class="primary">&#9654; Read all</button>
+    <button id="pause">&#10074;&#10074; Pause</button>
+    <button id="stop">&#9632; Stop</button>
+    <select id="voice" title="Voice"></select>
+    <label>speed <input type="range" id="rate" min="0.7" max="1.5" step="0.1" value="1"></label>
+    <span class="status" id="status">idle</span>
+  </div>
+
+  <main id="topics">
+    <article class="topic card">
+      <div class="topic-head"><span class="num">01</span><h2>Symbolic vs Subsymbolic AI</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">Two philosophies of building intelligence. Symbolic AI writes the rules down explicitly and reasons over them like a very literal lawyer. Subsymbolic AI skips the rules: you show it thousands of examples and it tunes itself into a pattern-matcher whose knowledge is just numbers.</p>
+      <p class="example"><b>Example you'll remember</b>Symbolic is a chess engine searching moves by rule. Subsymbolic is teaching a child what a dog is by showing them a hundred dogs, not by defining four legs, tail and fur.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">02</span><h2>Neural Networks</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">A stack of simple maths units, neurons, in layers, each wired to the next with a weight. You feed it data, it guesses, you measure how wrong it was, and every weight gets nudged to be slightly less wrong. Repeat millions of times and it works.</p>
+      <p class="example"><b>Example you'll remember</b>A factory line where each worker edits the item before passing it on. At the end you shout back "too big", and every worker adjusts their habits a little.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">03</span><h2>Support Vector Machine (SVM)</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">A classifier that draws a boundary between two classes and picks the one with the widest empty street, the margin, either side. Only the points at the edge matter, the support vectors, and a kernel lets the boundary bend when a straight line won't do.</p>
+      <p class="example"><b>Example you'll remember</b>Splitting red socks from blue socks on the floor with tape, drawing the line with the biggest gap either side so a new sock dropped anywhere sensible lands correctly.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">04</span><h2>Introduction to Deep Learning</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">Neural networks with many layers stacked up. Deep just means lots of layers. Each layer learns progressively more abstract things: early layers spot edges, middle layers spot shapes, late layers spot faces.</p>
+      <p class="example"><b>Example you'll remember</b>An assembly line from raw pixels, to edges, to parts, to whole objects, each stage building on what the last one saw.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">05</span><h2>Generative Adversarial Networks (GANs)</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">Two networks in a game. A generator makes fakes and a discriminator judges real versus fake. The generator improves by trying to fool the judge, and the judge improves by catching fakes, so they push each other up.</p>
+      <p class="example"><b>Example you'll remember</b>A forger and an art detective. The forger only gets good because the detective keeps catching them.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">06</span><h2>Transfer Learning</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">Take a model already trained on a huge general task, like recognising millions of images, and reuse what it learned for your smaller task. Freeze most layers and retrain only the last few on your data, so you get good results with far less data and compute.</p>
+      <p class="example"><b>Example you'll remember</b>Hiring an experienced chef who already knows knife skills. You just teach them your restaurant's menu.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">07</span><h2>Transformers</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">The architecture behind GPT and friends, built on attention. Every word looks at every other word and decides which ones matter for understanding it. No step-by-step recurrence, so it runs in parallel and scales to enormous data.</p>
+      <p class="example"><b>Example you'll remember</b>A meeting where everyone can talk to everyone, and each person focuses on the few colleagues who actually matter for the point being made.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">08</span><h2>XGBoost</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">Gradient-boosted decision trees. Build many weak trees one after another, each new tree specifically fixing the mistakes of the ensemble so far, plus engineering tricks for speed and regularisation. It is the classic winner on spreadsheet-style, tabular data.</p>
+      <p class="example"><b>Example you'll remember</b>A relay team where each runner is handed the baton plus a note about exactly where the previous runner stumbled, so they compensate.</p>
+    </article>
+
+    <article class="topic card">
+      <div class="topic-head"><span class="num">09</span><h2>Reinforcement Learning</h2><button class="speak" title="Read this one">&#128266;</button></div>
+      <p class="plain">An agent learns by doing. It takes actions in an environment, gets rewards, sometimes delayed, and adjusts its policy to maximise total reward. There are no labelled answers, just trial, error and a scoreboard.</p>
+      <p class="example"><b>Example you'll remember</b>Training a dog with treats. It can't be told to sit; it just learns which behaviour earns snacks.</p>
+    </article>
+  </main>
+
+  <footer>The browser speaks; the words were written for you. Works offline - nothing leaves this page.</footer>
+</div>
+
+<script>
+(function () {
+  var synth = window.speechSynthesis;
+  var topics = Array.prototype.slice.call(document.querySelectorAll('.topic'));
+  var statusEl = document.getElementById('status');
+  var voiceSel = document.getElementById('voice');
+  var rateEl = document.getElementById('rate');
+  var queue = [];
+  var paused = false;
+
+  function setStatus(s) { statusEl.textContent = s; }
+
+  function textFor(el) {
+    var title = el.querySelector('h2').textContent;
+    var plain = el.querySelector('.plain').textContent;
+    var ex = el.querySelector('.example').textContent.replace(/^Example you'll remember\s*/, '');
+    return title + '. ' + plain + ' Example you\'ll remember: ' + ex;
+  }
+
+  function pickVoice() {
+    if (voiceSel.value === '__default') return null;
+    var voices = synth.getVoices();
+    for (var i = 0; i < voices.length; i++) {
+      if (voices[i].name === voiceSel.value) return voices[i];
+    }
+    return null;
+  }
+
+  function fillVoices() {
+    var voices = synth.getVoices().filter(function (v) {
+      return (v.lang || '').toLowerCase().indexOf('en') === 0;
+    });
+    voiceSel.innerHTML = '<option value="__default">Default voice</option>';
+    voices.forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v.name;
+      o.textContent = v.name + ' (' + v.lang + ')';
+      voiceSel.appendChild(o);
+    });
+  }
+
+  function clearSpeaking() {
+    topics.forEach(function (t) { t.classList.remove('speaking'); });
+  }
+
+  function speakTopic(el, done) {
+    var u = new SpeechSynthesisUtterance(textFor(el));
+    var v = pickVoice();
+    if (v) u.voice = v;
+    u.rate = parseFloat(rateEl.value) || 1;
+    u.onend = function () {
+      el.classList.remove('speaking');
+      if (done) done();
+    };
+    el.classList.add('speaking');
+    if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    synth.speak(u);
+  }
+
+  function next() {
+    if (!queue.length) { setStatus('done'); return; }
+    var el = queue.shift();
+    setStatus('reading ' + el.querySelector('h2').textContent);
+    speakTopic(el, next);
+  }
+
+  function stopAll() {
+    queue = [];
+    paused = false;
+    synth.cancel();
+    clearSpeaking();
+    setStatus('idle');
+  }
+
+  document.getElementById('playAll').addEventListener('click', function () {
+    stopAll();
+    queue = topics.slice();
+    next();
+  });
+
+  document.getElementById('pause').addEventListener('click', function () {
+    if (!synth.speaking) return;
+    if (!paused) { synth.pause(); paused = true; setStatus('paused'); }
+    else { synth.resume(); paused = false; setStatus('reading'); }
+  });
+
+  document.getElementById('stop').addEventListener('click', stopAll);
+
+  topics.forEach(function (el) {
+    el.querySelector('.speak').addEventListener('click', function () {
+      stopAll();
+      setStatus('reading ' + el.querySelector('h2').textContent);
+      speakTopic(el, function () { setStatus('idle'); });
+    });
+  });
+
+  if (typeof synth.onvoiceschanged !== 'undefined') {
+    synth.onvoiceschanged = fillVoices;
+  }
+  fillVoices();
+})();
+</script>
+</body>
+</html>

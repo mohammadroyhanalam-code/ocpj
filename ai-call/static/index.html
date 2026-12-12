@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070a14">
+  <meta name="description" content="Nova is a private, real-time AI voice and video call companion that runs on your own PC.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nova">
+  <title>Nova - AI video call</title>
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <main class="stage" id="stage">
+      <canvas class="avatar-canvas" id="avatarCanvas" aria-hidden="true"></canvas>
+      <div class="ambient ambient-a" aria-hidden="true"></div>
+      <div class="ambient ambient-b" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <div class="brand" aria-label="Nova">
+          <span class="brand-mark" aria-hidden="true"><span></span></span>
+          <span class="brand-copy">NOVA <small>AI call</small></span>
+        </div>
+        <div class="status-pill" id="statusPill" data-state="idle" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="statusText">Ready</span>
+        </div>
+      </header>
+
+      <section class="pip" id="pip" aria-label="Your camera preview">
+        <video id="selfVideo" autoplay muted playsinline></video>
+        <div class="pip-placeholder" id="pipPlaceholder" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 7.5h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z"/>
+            <path d="m16 10 4.2-2.4v8.8L16 14"/>
+          </svg>
+          <span>Camera off</span>
+        </div>
+        <button class="pip-camera" id="pipCameraBtn" type="button" aria-label="Toggle camera" title="Toggle camera">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 7.5h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z"/>
+            <path d="m16 10 4.2-2.4v8.8L16 14"/>
+          </svg>
+        </button>
+      </section>
+
+      <div class="caption" id="caption" aria-live="polite"></div>
+
+      <div class="wave-shell" aria-hidden="true">
+        <canvas id="waveCanvas"></canvas>
+      </div>
+
+      <nav class="controls" aria-label="Call controls">
+        <button class="ctrl" id="micBtn" type="button" data-active="false" aria-label="Mute microphone">
+          <span class="ctrl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>
+            </svg>
+          </span>
+          <span class="ctrl-label" id="micLabel">Mute</span>
+        </button>
+
+        <button class="ctrl" id="cameraBtn" type="button" data-active="false" aria-label="Toggle camera">
+          <span class="ctrl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 7.5h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z"/>
+              <path d="m16 10 4.2-2.4v8.8L16 14"/>
+            </svg>
+          </span>
+          <span class="ctrl-label" id="cameraLabel">Camera</span>
+        </button>
+
+        <button class="ctrl" id="handsFreeBtn" type="button" data-active="true" aria-label="Toggle hands-free mode">
+          <span class="ctrl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 13v-1a8 8 0 0 1 16 0v1"/>
+              <path d="M4 13.5A2.5 2.5 0 0 1 6.5 11H7v6h-.5A2.5 2.5 0 0 1 4 14.5v-1ZM20 13.5a2.5 2.5 0 0 0-2.5-2.5H17v6h.5a2.5 2.5 0 0 0 2.5-2.5v-1Z"/>
+              <path d="M17 18a5 5 0 0 1-5 3"/>
+            </svg>
+          </span>
+          <span class="ctrl-label" id="handsFreeLabel">Hands-free</span>
+        </button>
+
+        <button class="ctrl" id="chatBtn" type="button" aria-label="Open text chat">
+          <span class="ctrl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.4-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 9 9Z"/>
+              <path d="M8 11h8M8 14.5h5"/>
+            </svg>
+          </span>
+          <span class="ctrl-label">Chat</span>
+        </button>
+
+        <button class="ctrl" id="settingsBtn" type="button" aria-label="Open persona and memory settings">
+          <span class="ctrl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1 1.55V21h-4v-.08a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3v-4h.08a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3h4v.08a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.14.6.7 1 1.55 1H21v4h-.08c-.85 0-1.4.4-1.52 1Z"/>
+            </svg>
+          </span>
+          <span class="ctrl-label">Settings</span>
+        </button>
+
+        <button class="ctrl ctrl-end" id="endBtn" type="button" aria-label="End call">
+          <span class="ctrl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 15.5c4-4.7 11-4.7 15 0l-3 2.5-2.2-2.2a5 5 0 0 0-4.6 0L7.5 18l-3-2.5Z"/>
+            </svg>
+          </span>
+          <span class="ctrl-label">End</span>
+        </button>
+      </nav>
+
+      <section class="start-screen" id="startScreen" aria-labelledby="startTitle">
+        <div class="start-orb" aria-hidden="true"><span></span></div>
+        <p class="eyebrow">Private. Local. Real-time.</p>
+        <h1 id="startTitle">Meet Nova.</h1>
+        <p class="start-copy">A video call with an AI that listens, speaks, and remembers you. Your camera, voice, and memories stay on your own machine.</p>
+        <button class="start-btn" id="startBtn" type="button">
+          <span>Start call</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <p class="start-note" id="startNote">Best in Chrome or Edge. On iPhone, use text chat if voice input is unavailable.</p>
+      </section>
+
+      <div class="scrim" id="scrim" hidden></div>
+
+      <aside class="drawer chat-drawer" id="chatDrawer" aria-hidden="true" aria-labelledby="chatTitle">
+        <div class="drawer-head">
+          <div>
+            <p class="eyebrow">Conversation</p>
+            <h2 id="chatTitle">Text chat</h2>
+          </div>
+          <button class="icon-btn" type="button" data-close-drawer aria-label="Close chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="chat-log" id="chatLog" role="log" aria-live="polite"></div>
+        <form class="chat-form" id="chatForm">
+          <input id="chatInput" type="text" autocomplete="off" maxlength="4000" placeholder="Type something quietly..." aria-label="Message">
+          <button class="send-btn" type="submit" aria-label="Send message">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 16-8-5 16-3-6-8-2Z"/><path d="m12 14 5-5"/></svg>
+          </button>
+        </form>
+      </aside>
+
+      <aside class="drawer settings-drawer" id="settingsDrawer" aria-hidden="true" aria-labelledby="settingsTitle">
+        <div class="drawer-head">
+          <div>
+            <p class="eyebrow">Make it yours</p>
+            <h2 id="settingsTitle">Persona &amp; memory</h2>
+          </div>
+          <button class="icon-btn" type="button" data-close-drawer aria-label="Close settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Persona</span>
+          <textarea id="personaInput" rows="5" maxlength="6000" placeholder="How should Nova sound and behave?"></textarea>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Voice</span>
+          <select id="voiceSelect"></select>
+        </label>
+
+        <div class="memory-card">
+          <div class="memory-card-head">
+            <span class="field-label">Long-term memory</span>
+            <span class="memory-count" id="memoryCount">Not loaded</span>
+          </div>
+          <p id="memorySummary">Nothing remembered yet.</p>
+        </div>
+
+        <button class="primary-btn" id="saveSettingsBtn" type="button">Save settings</button>
+
+        <div class="settings-actions">
+          <button class="ghost-btn" id="newConversationBtn" type="button">New conversation</button>
+          <button class="ghost-btn danger-text" id="forgetBtn" type="button">Forget memory</button>
+        </div>
+
+        <p class="privacy-note">Speech recognition uses your browser. Audio from Nova is synthesized with edge-tts. Nothing is uploaded to a paid service.</p>
+      </aside>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

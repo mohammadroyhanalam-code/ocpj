@@ -7,6 +7,9 @@ venv/
 # Workbench local runtime state (drafts, attempts, notes, server state)
 workbench/data/
 
+# Exercise definitions hold answer keys and hidden tests - keep them local
+workbench/exercises/
+
 # OS junk
 .DS_Store
 Thumbs.db

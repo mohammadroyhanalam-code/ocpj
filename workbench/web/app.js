@@ -10,15 +10,28 @@
     taskPane: $('task-pane'),
     switcher: $('switcher'),
     exerciseSelect: $('exercise-select'),
-    timer: $('timer'),
-    timerClock: $('timer-clock'),
-    timerTarget: $('timer-target'),
-    timerFill: $('timer-fill'),
     saveState: $('save-state'),
     pythonVersion: $('python-version'),
     fileName: $('file-name'),
     fileDot: $('file-dot'),
     modeChip: $('mode-chip'),
+    modeSelector: $('mode-selector'),
+    rankValue: $('rank-value'),
+    streakValue: $('streak-value'),
+    hintButton: $('hint-button'),
+    hintBox: $('hint-box'),
+    hintBody: $('hint-body'),
+    hintClose: $('hint-close'),
+    planGate: $('plan-gate'),
+    planInput: $('plan-input'),
+    planLock: $('plan-lock'),
+    planStatus: $('plan-status'),
+    videoPanel: $('video-panel'),
+    videoTitle: $('video-title'),
+    videoIframe: $('video-iframe'),
+    videoFallback: $('video-fallback'),
+    objectiveBox: $('objective-box'),
+    objectiveBody: $('objective-body'),
     historyButton: $('history-button'),
     historyCount: $('history-count'),
     saveButton: $('save-button'),
@@ -30,6 +43,8 @@
     editor: $('editor'),
     highlightCode: $('highlight-code'),
     gutterLines: $('gutter-lines'),
+    emptyHint: $('empty-hint'),
+    editorCard: document.querySelector('.editor-card'),
     resultsBody: $('results-body'),
     resultSummary: $('result-summary'),
     resultsMeta: $('results-meta'),
@@ -44,16 +59,22 @@
   const state = {
     data: null,
     exercise: null,
-    elapsed: 0,
     solved: false,
     running: false,
     dirty: false,
     editSeq: 0,
     saveTimer: null,
     savePromise: null,
-    tickTimer: null,
     history: [],
     lastSaveAt: null,
+    planLocked: false,
+    hintOpen: false,
+  };
+
+  const MODE_LABELS = {
+    1: 'M1 · DEPLOY',
+    2: 'M2 · BREACH',
+    3: 'M3 · BRIEFING',
   };
 
   let editor = null;
@@ -277,6 +298,7 @@
 
   function renderTask(exercise) {
     const focus = exercise.focus ? `<span class="chip accent">${esc(exercise.focus)}</span>` : '';
+    const mode = `<span class="chip mode-tag">${esc(MODE_LABELS[exercise.mode] || MODE_LABELS[1])}</span>`;
     const cases = exercise.tests
       .map(
         (test, index) => `
@@ -297,11 +319,11 @@
       : '';
 
     els.taskBody.innerHTML = `
-      <p class="task-eyebrow">Exercise</p>
+      <p class="task-eyebrow">Mission briefing</p>
       <h1 class="task-title">${esc(exercise.title)}</h1>
       <div class="task-meta">
+        ${mode}
         ${focus}
-        <span class="chip">${exercise.target_minutes} min target</span>
         <span class="chip">${exercise.tests.length} visible${exercise.has_hidden ? ' + 1 hidden' : ''}</span>
       </div>
       <div class="prose">${renderMarkdown(exercise.prompt)}</div>
@@ -310,6 +332,115 @@
         ${cases}
         ${hidden}
       </section>`;
+
+    renderMissionPanels(exercise);
+  }
+
+  // ── Mission panels: hint, plan gate, intel briefing ─────────────────────
+
+  function planKey(id) {
+    return `wb-plan:${id}`;
+  }
+
+  function readPlan(id) {
+    try {
+      return localStorage.getItem(planKey(id)) || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function writePlan(id, text) {
+    try {
+      localStorage.setItem(planKey(id), text);
+    } catch (_) {
+      /* storage can be unavailable; the gate then simply stays closed */
+    }
+  }
+
+  function youtubeEmbed(url) {
+    const match = String(url || '').match(
+      /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,20})/
+    );
+    return match ? `https://www.youtube-nocookie.com/embed/${match[1]}` : '';
+  }
+
+  function setEditorLocked(locked) {
+    els.editor.disabled = locked;
+    els.editorCard.classList.toggle('locked', locked);
+    els.runButton.disabled = locked || state.running;
+    if (locked) {
+      els.emptyHint.hidden = false;
+      els.emptyHint.innerHTML =
+        '<span>Locked.</span> Write your mission plan on the left, then lock it to unlock the editor.';
+    } else {
+      els.emptyHint.hidden = true;
+    }
+  }
+
+  function updateModeSelector(mode) {
+    els.modeSelector.querySelectorAll('[data-mode]').forEach((button) => {
+      button.classList.toggle('active', Number(button.dataset.mode) === Number(mode || 1));
+    });
+  }
+
+  function hideHint() {
+    state.hintOpen = false;
+    els.hintBox.hidden = true;
+  }
+
+  function toggleHint() {
+    if (!state.exercise) {
+      toast('No mission on the bench.');
+      return;
+    }
+    if (state.hintOpen) {
+      hideHint();
+      return;
+    }
+    state.hintOpen = true;
+    els.hintBody.innerHTML = state.exercise.hint
+      ? renderMarkdown(state.exercise.hint)
+      : '<p class="hint-fallback">No tactical hint on file for this mission. Re-read the tests: what input would expose the difference between your plan and your code?</p>';
+    els.hintBox.hidden = false;
+  }
+
+  function renderMissionPanels(exercise) {
+    const mode = Number(exercise.mode) || 1;
+    updateModeSelector(mode);
+    els.modeChip.textContent = MODE_LABELS[mode] || MODE_LABELS[1];
+    els.modeChip.hidden = false;
+    hideHint();
+
+    // Mode 1: plan-first gate.
+    const savedPlan = readPlan(exercise.id);
+    state.planLocked = mode !== 1 || Boolean(savedPlan) || Boolean(exercise.solved);
+    els.planGate.hidden = mode !== 1 || state.planLocked;
+    els.planInput.value = savedPlan;
+    els.planStatus.textContent = 'Locked · write 2–3 bullets first';
+    setEditorLocked(!state.planLocked);
+
+    // Mode 3: intel briefing video + micro-drill.
+    const video = exercise.video;
+    if (mode === 3 && video) {
+      els.videoPanel.hidden = false;
+      els.videoTitle.textContent = video.title || 'Intel briefing';
+      const embed = youtubeEmbed(video.url);
+      if (embed) {
+        els.videoIframe.src = embed;
+        els.videoIframe.hidden = false;
+      } else {
+        els.videoIframe.removeAttribute('src');
+        els.videoIframe.hidden = true;
+      }
+      els.videoFallback.href = video.fallback || video.url;
+      els.objectiveBox.hidden = !exercise.drill;
+      els.objectiveBody.innerHTML = renderMarkdown(exercise.drill || '');
+    } else {
+      els.videoPanel.hidden = true;
+      els.videoIframe.removeAttribute('src');
+      els.objectiveBox.hidden = true;
+    }
   }
 
   function renderEmptyTask() {
@@ -383,10 +514,27 @@
     )}</pre></div>`;
   }
 
+  function diagBlock(test) {
+    const d = test.diagnostic || {};
+    const status = d.status || (test.status === 'error' ? 'FAILED' : 'LOGIC MISMATCH');
+    const statusKind = status === 'SYNTAX ERROR' ? 'warn' : 'fail';
+    const line = d.line
+      ? `<span class="diag-lineno">${esc(String(d.line))}</span><code>${esc(d.snippet || '')}</code>`
+      : '<span class="diag-none">not pinpointed</span>';
+    return `<div class="diag">
+      <div class="diag-row"><span class="diag-tag">[STATUS]</span><span class="diag-status ${statusKind}">${esc(status)}</span></div>
+      <div class="diag-row"><span class="diag-tag">[EXACT LINE]</span><span class="diag-line">${line}</span></div>
+      <div class="diag-row"><span class="diag-tag">[DIAGNOSTIC]</span><span class="diag-text">${esc(d.diagnostic || '')}</span></div>
+      <div class="diag-row"><span class="diag-tag">[NEXT STEP]</span><span class="diag-text">${esc(d.next_step || '')}</span></div>
+    </div>`;
+  }
+
   function testDetail(test) {
     const rows = [];
     if (test.expr) rows.push(ioRow('call', test.expr));
-    if (test.error) {
+    if (test.diagnostic) {
+      rows.push(diagBlock(test));
+    } else if (test.error) {
       rows.push(ioRow('error', test.error, 'error'));
     } else {
       if (test.expected !== undefined && test.expected !== null) {
@@ -471,12 +619,17 @@
       ? `<div class="stdout-block"><h2 class="section-label">Output</h2><pre>${esc(data.stdout)}</pre></div>`
       : '';
 
-    if (!banner && !rows) {
+    const primary = tests.find((test) => test.diagnostic && test.status !== 'passed');
+    const terminal = primary
+      ? `<div class="terminal-block">${diagBlock(primary)}</div>`
+      : '';
+
+    if (!banner && !rows && !terminal) {
       renderResultsEmpty('This run has no test results.');
       return;
     }
 
-    els.resultsBody.innerHTML = banner + rows + stdout;
+    els.resultsBody.innerHTML = terminal + banner + rows + stdout;
     els.resultsBody.scrollTop = 0;
   }
 
@@ -515,7 +668,7 @@
     )}</div></div>`;
   }
 
-  // ── Header, timer, switcher ───────────────────────────────────────────────
+  // ── Header, switcher ─────────────────────────────────────────────────────
 
   function setSaveState(text, kind = '', title = '') {
     els.saveState.textContent = text;
@@ -537,57 +690,6 @@
   function updateSaveMeta() {
     if (!state.lastSaveAt) return;
     setSaveState('Saved', 'saved', `Last saved ${state.lastSaveAt.toLocaleTimeString()}`);
-  }
-
-  function updateTimerUI() {
-    if (!state.exercise) {
-      els.timer.hidden = true;
-      return;
-    }
-    els.timer.hidden = false;
-    const target = Math.max(1, state.exercise.target_minutes) * 60;
-    const ratio = state.elapsed / target;
-
-    els.timerClock.textContent = formatTime(state.elapsed);
-    els.timerTarget.textContent = `/ ${formatTime(target)}`;
-    els.timerFill.style.width = `${Math.min(100, Math.max(0, ratio * 100))}%`;
-
-    const solved = Boolean(state.solved);
-    els.timer.classList.toggle('solved', solved);
-    els.timer.classList.toggle('near', !solved && ratio >= 0.75 && ratio < 1);
-    els.timer.classList.toggle('over', !solved && ratio >= 1 && ratio < 2);
-    els.timer.classList.toggle('far-over', !solved && ratio >= 2);
-    els.timer.title = solved
-      ? `Solved in ${formatTime(state.elapsed)} — target ${formatTime(target)}`
-      : `Target ${formatTime(target)}`;
-  }
-
-  function stopTicker() {
-    if (state.tickTimer) {
-      clearInterval(state.tickTimer);
-      state.tickTimer = null;
-    }
-  }
-
-  function startTicker() {
-    stopTicker();
-    if (!state.exercise || state.solved) return;
-    state.tickTimer = setInterval(() => {
-      if (!state.exercise || state.solved) return;
-      if (document.visibilityState !== 'visible') return;
-      state.elapsed += 1;
-      updateTimerUI();
-      if (state.elapsed > 0 && state.elapsed % 10 === 0) syncTimer();
-    }, 1000);
-  }
-
-  function syncTimer(keepalive = false) {
-    if (!state.exercise) return;
-    postJSON(
-      '/api/timer',
-      { id: state.exercise.id, seconds: state.elapsed },
-      keepalive
-    ).catch(() => {});
   }
 
   // ── Saving ────────────────────────────────────────────────────────────────
@@ -666,7 +768,6 @@
       ? { id: state.exercise.id, code: editor.getValue() }
       : { code: editor.getValue() };
     postJSON(isExercise ? '/api/save' : '/api/scratch/save', body, true).catch(() => {});
-    syncTimer(true);
   }
 
   // ── Loading exercises ─────────────────────────────────────────────────────
@@ -677,12 +778,10 @@
       return;
     }
     await flushSave();
-    stopTicker();
     renderTaskLoading();
     try {
       const exercise = await fetchJSON(`/api/exercise?id=${encodeURIComponent(id)}`);
       state.exercise = exercise;
-      state.elapsed = Number(exercise.elapsed_seconds) || 0;
       state.solved = Boolean(exercise.solved);
       state.dirty = false;
       state.editSeq = 0;
@@ -690,12 +789,10 @@
       if (state.data) state.data.active = exercise.id;
 
       document.body.classList.remove('free-mode');
-      els.modeChip.hidden = true;
       els.fileName.textContent = `${exercise.id}.py`;
       els.fileDot.className = `file-dot ${exercise.solved ? 'solved' : 'live'}`;
       els.historyButton.hidden = false;
       els.historyCount.textContent = String(exercise.attempts || 0);
-      els.timer.hidden = false;
 
       renderTask(exercise);
       renderSwitcher();
@@ -703,7 +800,6 @@
       editor.scrollToTop();
       els.taskPane.scrollTop = 0;
       setSaveState('Saved', 'saved');
-      updateTimerUI();
 
       if (exercise.last_run?.id) {
         try {
@@ -721,8 +817,7 @@
       }
 
       closeDrawer();
-      if (!state.solved) startTicker();
-      if (options.toast) toast('Exercise assigned.');
+      if (options.toast) toast('Mission assigned.');
     } catch (error) {
       renderResultsEmpty('');
       els.taskBody.innerHTML = `<div class="empty"><p class="task-eyebrow">Not loading</p><h1>Could not load that exercise.</h1><p class="empty-lead">${esc(
@@ -733,19 +828,23 @@
   }
 
   function enterFreeMode() {
-    stopTicker();
     state.exercise = null;
     state.solved = false;
-    state.elapsed = 0;
     if (state.data) state.data.active = null;
 
     document.body.classList.add('free-mode');
     els.fileName.textContent = 'scratch.py';
     els.fileDot.className = 'file-dot live';
     els.modeChip.hidden = false;
-    els.timer.hidden = true;
+    els.modeChip.textContent = 'Free practice';
     els.historyButton.hidden = true;
     els.historyCount.textContent = '0';
+    els.planGate.hidden = true;
+    els.videoPanel.hidden = true;
+    els.videoIframe.removeAttribute('src');
+    hideHint();
+    setEditorLocked(false);
+    updateModeSelector(0);
 
     renderEmptyTask();
     renderSwitcher();
@@ -760,7 +859,7 @@
   // ── Running and stopping ──────────────────────────────────────────────────
 
   function setRunningUI(running) {
-    els.runButton.disabled = running;
+    els.runButton.disabled = running || els.editor.disabled;
     els.runLabel.textContent = running ? 'Running' : 'Run';
     els.runSpinner.hidden = !running;
     els.runKbd.hidden = running;
@@ -788,7 +887,6 @@
         ? {
             id: state.exercise.id,
             code,
-            elapsed_seconds: state.elapsed,
           }
         : {
             code,
@@ -813,10 +911,10 @@
           summary.solved = state.solved;
         }
         if (state.solved) {
-          stopTicker();
           els.fileDot.className = 'file-dot solved';
         }
-        updateTimerUI();
+        if (data.rank) els.rankValue.textContent = data.rank;
+        if (data.streak !== undefined) els.streakValue.textContent = String(data.streak);
         updateSaveMeta();
       } else {
         renderScratchResult(data);
@@ -975,6 +1073,8 @@
         state.data.python = data.python;
       }
       els.pythonVersion.textContent = data.python ? `Python ${data.python}` : '';
+      if (data.rank) els.rankValue.textContent = data.rank;
+      if (data.streak !== undefined) els.streakValue.textContent = String(data.streak);
 
       if (nextSig !== previousSig) renderSwitcher();
 
@@ -991,6 +1091,21 @@
 
   // ── Events ────────────────────────────────────────────────────────────────
 
+  async function activateExercise(id) {
+    if (!id || state.running) return;
+    els.exerciseSelect.disabled = true;
+    try {
+      await flushSave();
+      await postJSON('/api/active', { id });
+      await loadExercise(id);
+    } catch (error) {
+      toast(error.message);
+      els.exerciseSelect.value = state.exercise?.id || '';
+    } finally {
+      els.exerciseSelect.disabled = state.running;
+    }
+  }
+
   function bindEvents() {
     els.runButton.addEventListener('click', runCode);
     els.stopButton.addEventListener('click', stopRun);
@@ -999,20 +1114,38 @@
     els.drawerClose.addEventListener('click', closeDrawer);
     els.drawerBackdrop.addEventListener('click', closeDrawer);
 
-    els.exerciseSelect.addEventListener('change', async () => {
-      const id = els.exerciseSelect.value;
-      if (!id || state.running) return;
-      els.exerciseSelect.disabled = true;
-      try {
-        await flushSave();
-        await postJSON('/api/active', { id });
-        await loadExercise(id);
-      } catch (error) {
-        toast(error.message);
-        els.exerciseSelect.value = state.exercise?.id || '';
-      } finally {
-        els.exerciseSelect.disabled = state.running;
+    els.exerciseSelect.addEventListener('change', () => activateExercise(els.exerciseSelect.value));
+
+    els.modeSelector.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-mode]');
+      if (!button) return;
+      const mode = Number(button.dataset.mode);
+      if (state.exercise && Number(state.exercise.mode) === mode) return;
+      const target = (state.data?.exercises || []).find((item) => Number(item.mode) === mode);
+      if (!target) {
+        toast(`No mission in Mode ${mode} yet.`);
+        return;
       }
+      activateExercise(target.id);
+    });
+
+    els.hintButton.addEventListener('click', toggleHint);
+    els.hintClose.addEventListener('click', hideHint);
+
+    els.planLock.addEventListener('click', () => {
+      if (!state.exercise) return;
+      const text = els.planInput.value.trim();
+      const bullets = text.split('\n').map((line) => line.trim()).filter(Boolean);
+      if (!text || bullets.length < 2) {
+        els.planStatus.textContent = 'Need at least 2 bullets';
+        els.planInput.focus();
+        return;
+      }
+      writePlan(state.exercise.id, text);
+      state.planLocked = true;
+      els.planGate.hidden = true;
+      setEditorLocked(false);
+      toast('Plan locked. Editor unlocked.');
     });
 
     els.resultsBody.addEventListener('click', (event) => {
@@ -1072,18 +1205,10 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        syncTimer(true);
-        saveOnExit();
-      } else {
-        updateTimerUI();
-      }
+      if (document.visibilityState === 'hidden') saveOnExit();
     });
 
-    window.addEventListener('pagehide', () => {
-      syncTimer(true);
-      saveOnExit();
-    });
+    window.addEventListener('pagehide', () => saveOnExit());
 
     window.addEventListener('resize', () => editor?.resize());
   }
@@ -1104,6 +1229,8 @@
       const data = await fetchJSON('/api/state');
       state.data = data;
       els.pythonVersion.textContent = data.python ? `Python ${data.python}` : '';
+      els.rankValue.textContent = data.rank || 'RECRUIT';
+      els.streakValue.textContent = String(data.streak ?? 0);
       renderSwitcher();
 
       if (data.active) {
