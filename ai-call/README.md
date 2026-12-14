@@ -2,7 +2,7 @@
 
 A mobile-first, installable AI call app that runs on your PC. Your phone opens a
 sleek video-call UI, talks to Nova through your browser's speech recognition,
-hears neural TTS from `edge-tts`, and sees a lip-synced animated avatar. Gemini
+hears neural TTS from `edge-tts`, and sees an animated portrait avatar. Gemini
 provides the brain and SQLite keeps long-term memory between calls.
 
 Everything here is built with free/open components. You need your own free
@@ -17,7 +17,7 @@ Gemini API key.
 | Memory | Local SQLite (`data/memory.db`) with automatic summaries |
 | Voice out | `edge-tts` neural voices, sentence-streamed MP3 |
 | Voice in | Browser Web Speech API: hands-free or push-to-talk |
-| Avatar | Custom Canvas character with lip-sync, blinks, breathing, emotion |
+| Avatar | Photo portrait with live sway, camera grain, emotion glow, and voice-reactive aura |
 | Camera | Front camera in a floating PiP, toggleable |
 | PWA | Manifest, service worker, installable on HTTPS |
 
@@ -180,8 +180,20 @@ service keep the tunnel side running.
    long-term memory.
 7. The red **End** button closes the call. Memory stays in SQLite for next time.
 
-Nova's replies stream in sentence by sentence. The avatar's mouth follows the
-audio and word timings, while emotion tags from Gemini change its expression.
+Madison's replies stream in sentence by sentence. Chat keeps her *asterisk
+actions* while the voice engine strips them before speaking. The portrait sways
+gently, adds a light camera-grain texture, and its aura reacts to the voice
+level, while emotion tags from Gemini shift the color and glow. Replace
+`static/avatar.jpg` with another portrait whenever you like. The full chat
+transcript is restored from SQLite and an existing conversation is never
+replaced on reconnect.
+
+## Changing the companion
+
+Edit `persona.txt`, then restart the server. A `DEFAULT_PERSONA` value in `.env`
+takes priority if you set one. Existing call sessions keep the persona saved in
+their SQLite row, so use **New conversation** (or edit the persona in Settings)
+to switch an old session to the new character.
 
 ## Browser notes
 
@@ -222,10 +234,12 @@ persistence across reconnects, and clearing memory.
 ai-call/
   server.py              FastAPI app, Gemini brain, edge-tts, WebSocket protocol
   memory.py              SQLite long-term memory
+  persona.txt            Default companion persona (edit, then restart)
   static/
     index.html           Mobile call UI
     style.css            FaceTime-style layout and drawers
-    app.js               Avatar, audio queue, Web Speech, camera, chat
+    app.js               Portrait, audio queue, Web Speech, camera, chat
+    avatar.jpg           Photo used for the AI avatar (replaceable)
     manifest.webmanifest PWA metadata
     service-worker.js    Offline app shell
     icon.svg             Vector icon

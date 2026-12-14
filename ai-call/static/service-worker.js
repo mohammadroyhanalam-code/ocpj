@@ -1,10 +1,11 @@
 /* Nova PWA shell cache. API and WebSocket traffic always go to the network. */
-const CACHE_NAME = "nova-shell-v1";
+const CACHE_NAME = "nova-shell-v5";
 const SHELL = [
   "/",
   "/static/index.html",
   "/static/style.css",
   "/static/app.js",
+  "/static/avatar.jpg",
   "/static/manifest.webmanifest",
   "/static/icon.svg",
   "/static/icons/icon-192.png",

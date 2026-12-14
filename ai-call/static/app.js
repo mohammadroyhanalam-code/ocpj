@@ -90,7 +90,6 @@ const state = {
   currentAssistant: null,
   config: null,
   memory: null,
-  historyRendered: false,
 };
 
 safeStorage.set("nova.session", state.sessionId);
@@ -207,6 +206,8 @@ class Avatar {
     this.wh = 0;
     this.dpr = 1;
     this.emotion = "neutral";
+    this.portraitEl = document.getElementById("avatarPortrait");
+    this.portraitMode = Boolean(this.portraitEl);
     this.style = { ...EMOTION_STYLES.neutral };
     this.targetStyle = { ...EMOTION_STYLES.neutral };
     this.analyser = null;
@@ -251,6 +252,7 @@ class Avatar {
     const next = EMOTIONS.has(name) ? name : "neutral";
     this.emotion = next;
     this.targetStyle = { ...EMOTION_STYLES[next] };
+    if (this.portraitEl) this.portraitEl.dataset.emotion = next;
   }
 
   setAnalyser(analyser) {
@@ -306,6 +308,67 @@ class Avatar {
     requestAnimationFrame(this._frame);
   }
 
+  _drawPortraitAura(now) {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const amp = this.amplitude(now);
+    const hue = this.style.hue;
+
+    if (this.portraitEl) {
+      this.portraitEl.classList.toggle("is-speaking", amp > 0.045 || this.fakeSpeaking);
+      const level = Math.round(amp * 20) / 20;
+      if (level !== this._lastVoiceLevel) {
+        this._lastVoiceLevel = level;
+        this.portraitEl.style.setProperty("--voice-level", level.toFixed(2));
+      }
+    }
+
+    const cx = w / 2;
+    const cy = h * 0.42;
+    const R = Math.min(w * 0.205, h * 0.158, 122);
+
+    const aura = ctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R * 3.2);
+    aura.addColorStop(0, `hsla(${hue}, 82%, 68%, ${0.11 + amp * 0.12})`);
+    aura.addColorStop(0.46, `hsla(${hue + 24}, 76%, 62%, 0.055)`);
+    aura.addColorStop(1, `hsla(${hue + 40}, 70%, 60%, 0)`);
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.globalAlpha = 0.26 + amp * 0.12;
+    for (let i = 0; i < 3; i += 1) {
+      const phase = (now / 5400 + i / 3) % 1;
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        cy,
+        R * (1.15 + phase * 1.5),
+        R * (1.05 + phase * 1.35),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.strokeStyle = `hsla(${hue + i * 18}, 80%, 70%, ${0.5 * (1 - phase)})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    for (let i = 0; i < 7; i += 1) {
+      const angle = now / (7600 + i * 900) + i * 1.7;
+      const dist = R * (1.55 + (i % 3) * 0.44);
+      const px = cx + Math.cos(angle) * dist;
+      const py = cy + Math.sin(angle * 1.13) * dist * 0.8;
+      ctx.globalAlpha = 0.17 + 0.12 * Math.sin(now / 900 + i);
+      ctx.fillStyle = `hsl(${hue + i * 13}, 80%, 75%)`;
+      ctx.beginPath();
+      ctx.arc(px, py, 1 + (i % 3) * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   _draw(now) {
     const ctx = this.ctx;
     const w = this.w;
@@ -316,6 +379,11 @@ class Avatar {
 
     for (const key of Object.keys(this.targetStyle)) {
       this.style[key] = lerp(this.style[key], this.targetStyle[key], 0.075);
+    }
+
+    if (this.portraitMode) {
+      this._drawPortraitAura(now);
+      return;
     }
 
     const amp = this.amplitude(now);
@@ -878,18 +946,40 @@ function scrollChat() {
   els.chatLog.scrollTop = els.chatLog.scrollHeight;
 }
 
+function renderMessageText(element, text) {
+  element.textContent = "";
+  element.dataset.raw = text;
+  const actionPattern = /(\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match = actionPattern.exec(text);
+  while (match) {
+    if (match.index > lastIndex) {
+      element.append(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+    const action = document.createElement("em");
+    action.className = "action";
+    action.textContent = match[1];
+    element.append(action);
+    lastIndex = actionPattern.lastIndex;
+    match = actionPattern.exec(text);
+  }
+  if (lastIndex < text.length) {
+    element.append(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
 function addChat(role, text, { scroll = true } = {}) {
   const row = document.createElement("div");
   row.className = `msg ${role}`;
   if (role !== "system") {
     const meta = document.createElement("span");
     meta.className = "msg-meta";
-    meta.textContent = role === "assistant" ? "Nova" : "You";
+    meta.textContent = role === "assistant" ? "Madison" : "You";
     row.append(meta);
   }
   const body = document.createElement("span");
   body.className = "msg-text";
-  body.textContent = text;
+  renderMessageText(body, text);
   row.append(body);
   els.chatLog.append(row);
   while (els.chatLog.children.length > 140) {
@@ -906,20 +996,21 @@ function appendAssistantChat(text) {
   }
   const body = state.currentAssistant.querySelector(".msg-text");
   if (body) {
-    body.textContent = body.textContent ? `${body.textContent} ${text}` : text;
+    const raw = body.dataset.raw ? `${body.dataset.raw} ${text}` : text;
+    renderMessageText(body, raw);
   }
   scrollChat();
 }
 
 function renderHistory(messages) {
-  els.chatLog.innerHTML = "";
+  // An existing conversation is never replaced by a reconnect or refresh.
+  if (els.chatLog.childElementCount > 0) return;
   state.currentAssistant = null;
   for (const message of messages || []) {
     if (message.role === "user" || message.role === "assistant") {
       addChat(message.role, message.content, { scroll: false });
     }
   }
-  state.historyRendered = true;
   scrollChat();
 }
 
@@ -979,8 +1070,8 @@ async function refreshMemory() {
     const data = await response.json();
     state.memory = data;
     updateMemoryUI(data.summary, data.message_count);
-    if (!state.historyRendered && Array.isArray(data.recent_messages) && data.recent_messages.length) {
-      renderHistory(data.recent_messages);
+    if (Array.isArray(data.history) && data.history.length) {
+      renderHistory(data.history);
     }
     return data;
   } catch (error) {
@@ -1030,7 +1121,6 @@ function newConversation() {
   state.sessionId = makeSessionId();
   safeStorage.set("nova.session", state.sessionId);
   state.memory = null;
-  state.historyRendered = false;
   els.chatLog.innerHTML = "";
   state.currentAssistant = null;
   updateMemoryUI("", 0);
@@ -1050,7 +1140,6 @@ async function forgetMemory() {
       throw new Error(`Clear failed (${response.status})`);
     }
     state.memory = null;
-    state.historyRendered = false;
     els.chatLog.innerHTML = "";
     updateMemoryUI("", 0);
     toast("Memory cleared.");
@@ -1258,7 +1347,6 @@ function connectWebSocket() {
 function handleServerEvent(message) {
   switch (message.type) {
     case "ready": {
-      state.historyRendered = false;
       renderHistory(message.history || []);
       updateMemoryUI(message.summary || "", message.history?.length);
       if (!message.brain_configured) {
@@ -1280,7 +1368,8 @@ function handleServerEvent(message) {
     case "assistant_text": {
       appendAssistantChat(message.text || "");
       avatar.setEmotion(message.emotion || "neutral");
-      showCaption(message.text || "");
+      if (message.speech) showCaption(message.speech);
+      else hideCaption();
       break;
     }
 

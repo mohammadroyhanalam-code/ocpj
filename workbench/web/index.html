@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workbench · Python practice</title>
+  <title>Roy Lair · Python practice</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -11,9 +11,14 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true"><span>&gt;_</span></div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg class="brand-glyph" viewBox="0 0 32 32">
+            <path d="M10 26V7h7l4 4-4 4h-7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="miter"/>
+            <path d="M15.5 15L21 26" fill="none" stroke="currentColor" stroke-width="2.8"/>
+          </svg>
+        </div>
         <div class="brand-copy">
-          <span class="brand-name">Workbench</span>
+          <span class="brand-name">Roy Lair</span>
           <span class="brand-sub">Tactical Python Ops</span>
         </div>
       </div>
@@ -56,6 +61,13 @@
       </div>
 
       <div class="hud-group hud-right">
+        <button class="btn btn-ghost" id="speak-button" type="button" title="Read the mission aloud">
+          <svg class="hint-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 6v4h2.6L9 13V3L5.1 6H2.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M11.2 5.6a3.2 3.2 0 010 4.8M12.9 4a5.4 5.4 0 010 8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          Read aloud
+        </button>
         <button class="btn btn-ghost" id="hint-button" type="button">
           <svg class="hint-icon" viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/>
@@ -108,6 +120,10 @@
           </div>
           <div class="video-foot">
             <a class="btn btn-ghost" id="video-fallback" href="#" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a>
+          </div>
+          <div class="field-notes" id="field-notes" hidden>
+            <div class="objective-tag">FIELD NOTES</div>
+            <div class="objective-body" id="field-notes-body"></div>
           </div>
           <div class="objective-box" id="objective-box" hidden>
             <div class="objective-tag">OBJECTIVE · MICRO-DRILL</div>

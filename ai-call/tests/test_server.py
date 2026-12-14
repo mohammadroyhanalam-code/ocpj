@@ -9,7 +9,13 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from memory import MemoryStore
-from server import create_app, extract_emotion, maybe_summarize, pop_sentences
+from server import (
+    clean_for_speech,
+    create_app,
+    extract_emotion,
+    maybe_summarize,
+    pop_sentences,
+)
 
 
 class FakeBrain:
@@ -110,6 +116,7 @@ def test_websocket_streams_audio_and_persists_memory(tmp_path):
         assert data["message_count"] == 2
         assert [m["role"] for m in data["recent_messages"]] == ["user", "assistant"]
         assert data["recent_messages"][1]["content"] == "Hello there. I remember our chat."
+        assert len(data["history"]) == 2
 
         # Reconnecting must keep the custom persona instead of resetting it.
         with client.websocket_connect("/ws/call/test-session") as ws:
@@ -120,6 +127,31 @@ def test_websocket_streams_audio_and_persists_memory(tmp_path):
         cleared = client.post("/api/sessions/test-session/clear")
         assert cleared.status_code == 200
         assert store.count_messages("test-session") == 0
+
+
+def test_chat_keeps_asterisk_actions_but_voice_does_not(tmp_path):
+    class ActionBrain(FakeBrain):
+        async def stream_reply(self, persona, summary, history):
+            yield "[playful] *I grin and lean closer.* Hello there."
+
+    store = MemoryStore(tmp_path / "memory.db")
+    app = create_app(store=store, brain=ActionBrain(), tts=FakeTTS())
+    client = TestClient(app)
+    with client:
+        with client.websocket_connect("/ws/call/action-session") as ws:
+            assert ws.receive_json()["type"] == "ready"
+            ws.send_json({"type": "user_text", "text": "hi"})
+            events = []
+            while True:
+                message = ws.receive_json()
+                events.append(message)
+                if message["type"] == "turn_complete":
+                    break
+            text_event = next(e for e in events if e["type"] == "assistant_text")
+            assert "*I grin and lean closer.*" in text_event["text"]
+            assert text_event["speech"] == "Hello there."
+            audio_event = next(e for e in events if e["type"] == "assistant_audio")
+            assert audio_event["text"] == "Hello there."
 
 
 def test_websocket_falls_back_to_browser_tts(tmp_path):
@@ -186,3 +218,7 @@ def test_text_helpers():
     sentences, rest = pop_sentences(rest, force=True)
     assert sentences == ["Three"]
     assert rest == ""
+
+    assert clean_for_speech("*I smile.* Hello there.") == "Hello there."
+    assert clean_for_speech("*I only smile.*") == ""
+    assert clean_for_speech("I smell like jasmine.") == "I smell like jasmine."

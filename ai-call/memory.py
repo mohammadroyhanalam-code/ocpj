@@ -271,12 +271,15 @@ class MemoryStore:
         session = self.get_session(session_id)
         if session is None:
             return None
-        recent = self.get_messages(session_id, limit=30)
+        messages = self.get_messages(session_id)
         return {
             "session": session,
             "summary": session["summary"],
-            "message_count": self.count_messages(session_id),
-            "recent_messages": recent,
+            "message_count": len(messages),
+            # The full transcript lets the UI restore an existing chat without
+            # silently dropping older turns.
+            "history": messages,
+            "recent_messages": messages[-30:],
         }
 
 

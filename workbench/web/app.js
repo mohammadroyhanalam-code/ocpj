@@ -18,6 +18,7 @@
     modeSelector: $('mode-selector'),
     rankValue: $('rank-value'),
     streakValue: $('streak-value'),
+    speakButton: $('speak-button'),
     hintButton: $('hint-button'),
     hintBox: $('hint-box'),
     hintBody: $('hint-body'),
@@ -30,6 +31,8 @@
     videoTitle: $('video-title'),
     videoIframe: $('video-iframe'),
     videoFallback: $('video-fallback'),
+    fieldNotes: $('field-notes'),
+    fieldNotesBody: $('field-notes-body'),
     objectiveBox: $('objective-box'),
     objectiveBody: $('objective-body'),
     historyButton: $('history-button'),
@@ -75,6 +78,14 @@
     1: 'M1 · DEPLOY',
     2: 'M2 · BREACH',
     3: 'M3 · BRIEFING',
+  };
+
+  const TIER_LABELS = {
+    0: 'Bench · general',
+    1: 'Tier 1 · CS Fundamentals',
+    2: 'Tier 2 · ML Math',
+    3: 'Tier 3 · AI Pipelines',
+    4: 'Tier 4 · Open-Source Ops',
   };
 
   let editor = null;
@@ -299,6 +310,9 @@
   function renderTask(exercise) {
     const focus = exercise.focus ? `<span class="chip accent">${esc(exercise.focus)}</span>` : '';
     const mode = `<span class="chip mode-tag">${esc(MODE_LABELS[exercise.mode] || MODE_LABELS[1])}</span>`;
+    const tier = exercise.tier
+      ? `<span class="chip tier-tag">TIER ${Number(exercise.tier)}</span>`
+      : '';
     const cases = exercise.tests
       .map(
         (test, index) => `
@@ -323,10 +337,19 @@
       <h1 class="task-title">${esc(exercise.title)}</h1>
       <div class="task-meta">
         ${mode}
+        ${tier}
         ${focus}
         <span class="chip">${exercise.tests.length} visible${exercise.has_hidden ? ' + 1 hidden' : ''}</span>
       </div>
       <div class="prose">${renderMarkdown(exercise.prompt)}</div>
+      ${
+        exercise.notes && Number(exercise.mode) !== 3
+          ? `<div class="field-notes pattern-brief">
+              <div class="objective-tag">PATTERN BRIEF</div>
+              <div class="objective-body">${renderMarkdown(exercise.notes)}</div>
+            </div>`
+          : ''
+      }
       <section class="task-tests">
         <h2 class="section-label">Visible tests</h2>
         ${cases}
@@ -405,12 +428,51 @@
     els.hintBox.hidden = false;
   }
 
+  // ── Read aloud (browser speech synthesis) ────────────────────────────────
+
+  function plainText(markdown) {
+    return String(markdown || '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[`*_#>|]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function speakMission() {
+    if (!('speechSynthesis' in window)) {
+      toast('This browser has no speech support.');
+      return;
+    }
+    const synth = window.speechSynthesis;
+    if (synth.speaking) {
+      synth.cancel();
+      els.speakButton.classList.remove('active');
+      return;
+    }
+    if (!state.exercise) {
+      toast('No mission on the bench.');
+      return;
+    }
+    const text = `${state.exercise.title}. ${plainText(state.exercise.prompt)}`;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    utterance.onend = () => els.speakButton.classList.remove('active');
+    els.speakButton.classList.add('active');
+    synth.speak(utterance);
+  }
+
   function renderMissionPanels(exercise) {
     const mode = Number(exercise.mode) || 1;
     updateModeSelector(mode);
     els.modeChip.textContent = MODE_LABELS[mode] || MODE_LABELS[1];
     els.modeChip.hidden = false;
     hideHint();
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_) {
+      /* speech is optional */
+    }
+    els.speakButton.classList.remove('active');
 
     // Mode 1: plan-first gate.
     const savedPlan = readPlan(exercise.id);
@@ -434,11 +496,14 @@
         els.videoIframe.hidden = true;
       }
       els.videoFallback.href = video.fallback || video.url;
+      els.fieldNotes.hidden = !exercise.notes;
+      els.fieldNotesBody.innerHTML = renderMarkdown(exercise.notes || '');
       els.objectiveBox.hidden = !exercise.drill;
       els.objectiveBody.innerHTML = renderMarkdown(exercise.drill || '');
     } else {
       els.videoPanel.hidden = true;
       els.videoIframe.removeAttribute('src');
+      els.fieldNotes.hidden = true;
       els.objectiveBox.hidden = true;
     }
   }
@@ -680,8 +745,17 @@
     const list = state.data?.exercises || [];
     els.switcher.hidden = list.length < 2;
     if (list.length < 2) return;
-    els.exerciseSelect.innerHTML = list
-      .map((exercise) => `<option value="${esc(exercise.id)}">${esc(exercise.title)}</option>`)
+    const tiers = [...new Set(list.map((exercise) => Number(exercise.tier) || 0))].sort(
+      (a, b) => a - b
+    );
+    els.exerciseSelect.innerHTML = tiers
+      .map((tier) => {
+        const items = list
+          .filter((exercise) => (Number(exercise.tier) || 0) === tier)
+          .map((exercise) => `<option value="${esc(exercise.id)}">${esc(exercise.title)}</option>`)
+          .join('');
+        return `<optgroup label="${esc(TIER_LABELS[tier] || `Tier ${tier}`)}">${items}</optgroup>`;
+      })
       .join('');
     const active = state.exercise?.id || state.data?.active;
     if (active) els.exerciseSelect.value = active;
@@ -1131,6 +1205,7 @@
 
     els.hintButton.addEventListener('click', toggleHint);
     els.hintClose.addEventListener('click', hideHint);
+    els.speakButton.addEventListener('click', speakMission);
 
     els.planLock.addEventListener('click', () => {
       if (!state.exercise) return;

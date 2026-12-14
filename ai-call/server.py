@@ -48,12 +48,30 @@ logging.basicConfig(
 )
 log = logging.getLogger("nova")
 
-DEFAULT_PERSONA = (
+BUILTIN_PERSONA = (
     "You are Nova, a warm, curious AI companion on a live video call. "
     "You listen closely, remember what matters, and speak like a thoughtful friend: "
     "natural, specific, and never corporate. You enjoy small jokes, but you can "
     "also be calm and steady when the person needs support."
 )
+PERSONA_FILE = BASE_DIR / "persona.txt"
+
+
+def _load_default_persona() -> str:
+    """Environment override, then persona.txt, then the built-in Nova prompt."""
+    env_persona = os.getenv("DEFAULT_PERSONA", "").strip()
+    if env_persona:
+        return env_persona
+    try:
+        file_persona = PERSONA_FILE.read_text(encoding="utf-8").strip()
+        if file_persona:
+            return file_persona
+    except OSError:
+        pass
+    return BUILTIN_PERSONA
+
+
+DEFAULT_PERSONA = _load_default_persona()
 
 VOICES = [
     {"id": "en-US-AvaNeural", "label": "Ava - warm US English"},
@@ -133,9 +151,14 @@ def extract_emotion(text: str, current: str = "neutral") -> tuple[str, str]:
 
 
 def clean_for_speech(text: str) -> str:
-    """Make model prose safe for TTS without changing its meaning."""
+    """Make model prose safe for TTS without changing its meaning.
+
+    Roleplay actions live between *asterisks* and are chat-only, so they are
+    removed before the voice is synthesized.
+    """
     text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
     text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"\*[^*]+\*", " ", text, flags=re.DOTALL)
     text = re.sub(r"\[[^\]]{1,24}\]", " ", text)
     text = re.sub(r"https?://\S+", "link", text)
     text = re.sub(r"[*_#>~|]", " ", text)
@@ -170,7 +193,10 @@ def _system_prompt(persona: str, summary: str) -> str:
 
 You are on a live voice and video call, so your words are spoken aloud.
 - Keep most replies to 1-3 short, conversational sentences.
-- Never use markdown, bullet lists, code fences, emoji, or stage directions.
+- Put physical actions, expressions and scene description inside *single
+  asterisks*. Spoken words stay outside the asterisks.
+- Do not use any other markdown, bullet lists, code fences, emoji, or bracketed
+  stage directions.
 - Ask a natural follow-up only when it helps.
 - If the person asks for something long, offer the short version first.
 
@@ -347,18 +373,24 @@ async def emit_sentence(
 ) -> tuple[str, str]:
     """Send one sentence to chat, synth it, and stream the audio event."""
     text, emotion = extract_emotion(sentence, emotion)
-    speech_text = clean_for_speech(text)
-    if not speech_text:
+    chat_text = re.sub(r"\s+", " ", text).strip()
+    speech_text = clean_for_speech(chat_text)
+    if not chat_text:
         return "", emotion
 
+    # Chat keeps the roleplay asterisks; the voice gets the clean version.
     await send_json(
         ws,
         {
             "type": "assistant_text",
-            "text": speech_text,
+            "text": chat_text,
+            "speech": speech_text,
             "emotion": emotion,
         },
     )
+
+    if not speech_text:
+        return chat_text, emotion
 
     try:
         audio, words = await tts.synthesize(speech_text, voice)
@@ -389,7 +421,7 @@ async def emit_sentence(
                 "emotion": emotion,
             },
         )
-    return speech_text, emotion
+    return chat_text, emotion
 
 
 async def run_turn(
@@ -636,7 +668,7 @@ def create_app(
             persona=settings.default_persona,
             voice=settings.default_voice,
         )
-        history = store_.get_messages(session_id, limit=20)
+        history = store_.get_messages(session_id)
 
         await send_json(
             websocket,

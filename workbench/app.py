@@ -343,6 +343,11 @@ def normalize_exercise(raw: dict) -> dict:
     except (TypeError, ValueError):
         mode = 1
     mode = max(1, min(3, mode))
+    try:
+        tier = int(raw.get("tier") or 0)
+    except (TypeError, ValueError):
+        tier = 0
+    tier = max(0, min(4, tier))
 
     video = raw.get("video")
     if isinstance(video, dict) and video.get("url"):
@@ -359,11 +364,13 @@ def normalize_exercise(raw: dict) -> dict:
         "title": str(raw.get("title") or raw.get("id") or "Untitled exercise").strip(),
         "focus": str(raw.get("focus") or "").strip(),
         "mode": mode,
+        "tier": tier,
         "target_minutes": max(1, min(180, target)),
         "time_limit_seconds": max(1, min(MAX_LIMIT, limit)),
         "prompt": str(raw.get("prompt") or "").strip(),
         "starter": str(raw.get("starter") or ""),
         "hint": str(raw.get("hint") or "").strip(),
+        "notes": str(raw.get("notes") or "").strip(),
         "video": video,
         "drill": str(raw.get("drill") or "").strip(),
         "tests": clean_tests(raw.get("tests")),
@@ -839,6 +846,7 @@ class Handler(BaseHTTPRequestHandler):
                     "title": ex["title"],
                     "focus": ex["focus"],
                     "mode": ex["mode"],
+                    "tier": ex["tier"],
                     "target_minutes": ex["target_minutes"],
                     "visible_tests": len(ex["tests"]),
                     "has_hidden": bool(ex["hidden"]),
@@ -873,11 +881,13 @@ class Handler(BaseHTTPRequestHandler):
                 "title": ex["title"],
                 "focus": ex["focus"],
                 "mode": ex["mode"],
+                "tier": ex["tier"],
                 "target_minutes": ex["target_minutes"],
                 "time_limit_seconds": ex["time_limit_seconds"],
                 "prompt": ex["prompt"],
                 "starter": ex["starter"],
                 "hint": ex["hint"],
+                "notes": ex["notes"],
                 "video": ex["video"],
                 "drill": ex["drill"],
                 "tests": ex["tests"],
